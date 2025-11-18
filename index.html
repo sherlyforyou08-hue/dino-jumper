@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dino Jumper: Final Version</title>
+    <style>
+        /* Gaya Global */
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #87CEEB; /* Biru Langit Ceria */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            flex-direction: column;
+        }
+
+        /* --- Gaya Kanvas Game --- */
+        #gameCanvas {
+            border: 4px solid #36454F;
+            background-color: #f7f7f7;
+            display: none;
+        }
+        .info {
+            color: #000000;
+            font-family: Arial, sans-serif;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        /* --- Gaya Title Screen & Game Over Screen --- */
+        #titleScreen {
+            background-color: #FFFFFF;
+            padding: 40px 60px;
+            border-radius: 15px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
+            text-align: center;
+        }
+        #titleScreen h1 {
+            color: #4CAF50;
+            font-size: 3em;
+            margin-bottom: 5px; /* Jarak dikurangi */
+            text-shadow: 2px 2px #333;
+        }
+        #identity {
+            font-size: 1.1em;
+            color: #8B4513; /* Warna coklat untuk identitas */
+            margin-bottom: 20px; /* Jarak ke subteks */
+            font-weight: bold;
+        }
+        .start-button {
+            background-color: #FF4500;
+            color: white;
+            padding: 15px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.1s;
+        }
+        .start-button:hover {
+            background-color: #E93800;
+            transform: scale(1.05);
+        }
+        .input-nama {
+            padding: 10px;
+            margin-top: 20px;
+            border: 2px solid #4CAF50;
+            border-radius: 5px;
+            font-size: 1em;
+        }
+    </style>
+</head>
+<body>
+    
+    <div id="titleScreen">
+        <h1 id="mainTitle">🦕 DINO JUMPER ADVENTURE 🌟</h1>
+        <p id="identity">Indira Sherly XI-C 18</p>
+        
+        <p id="subText">Petualangan era prasejarah dimulai! Masukkan namamu.</p>
+        <input type="text" id="playerName" class="input-nama" placeholder="Masukkan Nama Dino Player">
+        <br><br>
+        <button class="start-button" onclick="startGame()">MULAI PETUALANGAN</button>
+    </div>
+
+    <div class="info" id="playerInfo" style="display: none;"></div>
+    <canvas id="gameCanvas" width="800" height="500"></canvas>
+
+    <script>
+        // --- Game Setup ---
+        const titleScreen = document.getElementById('titleScreen');
+        const mainTitle = document.getElementById('mainTitle');
+        const subText = document.getElementById('subText');
+        const identityText = document.getElementById('identity'); // Ambil elemen identitas
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const infoDisplay = document.getElementById('playerInfo');
+        const playerNameInput = document.getElementById('playerName');
+
+        let playerName = '';
+        let gameRunning = false; 
+        const gravity = 0.98;
+        const groundY = canvas.height - 40; 
+        const PLAYER_START_X = 150; 
+        let worldScrollSpeed = 0; 
+        let currentScore = 0;
+        let scoreCounter = 0;
+
+        // --- BACKGROUND ELEMENTS (AWAN) ---
+        const backgroundElements = [];
+        class Cloud {
+            constructor(x, y, radius) {
+                this.x = x; this.y = y; this.radius = radius;
+                this.speed = 0.5;
+            }
+            draw() {
+                ctx.fillStyle = 'white';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.arc(this.x + this.radius * 0.7, this.y - this.radius * 0.5, this.radius * 0.8, 0, Math.PI * 2);
+                ctx.arc(this.x - this.radius * 0.8, this.y + this.radius * 0.4, this.radius * 1.1, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        for (let i = 0; i < 5; i++) {
+            backgroundElements.push(new Cloud(i * 200 + 50, Math.random() * 100 + 50, Math.random() * 20 + 20));
+        }
+        
+        // --- OBJEK PLAYER (DINOSAURUS KECIL) ---
+        const player = {
+            x: PLAYER_START_X,
+            y: groundY,
+            width: 25, 
+            height: 35, 
+            
+            velocityY: 0,
+            isJumping: false,
+            isGrounded: true,
+
+            draw: function() {
+                const head = this.x + this.width / 2;
+                const top = this.y - this.height;
+                
+                ctx.fillStyle = '#4CAF50'; 
+
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y); 
+                ctx.lineTo(this.x, top + this.height * 0.7);
+                ctx.lineTo(head + this.width * 0.8, top);
+                ctx.lineTo(head + this.width * 1.2, top + this.height * 0.1); 
+                ctx.lineTo(head + this.width * 0.6, top + this.height * 0.5);
+                ctx.lineTo(this.x + this.width * 0.1, this.y); 
+                
+                ctx.closePath();
+                ctx.fill();
+            },
+            
+            update: function(obstacles) {
+                // 1. GRAVITASI & VERTICAL MOVEMENT
+                if (!this.isGrounded) {
+                    this.velocityY += gravity;
+                }
+                this.y += this.velocityY;
+                this.isGrounded = false; 
+
+                // 2. TABRAHAN DENGAN TANAH
+                if (this.y >= groundY) {
+                    this.y = groundY;
+                    this.velocityY = 0;
+                    this.isGrounded = true;
+                    this.isJumping = false;
+                }
+                
+                // 3. TABRAHAN DENGAN OBSTACLE --> MATI!
+                for (let i = 0; i < obstacles.length; i++) {
+                    const obj = obstacles[i];
+                    
+                    if (this.x < obj.x + obj.width && this.x + this.width > obj.x &&
+                        this.y - this.height < obj.y && this.y > obj.y - obj.height
+                    ) {
+                        
+                        // Tabrakan Vertikal (Berdiri di Atas)
+                        if (this.velocityY > 0 && this.y - this.velocityY <= obj.y - obj.height) {
+                            this.y = obj.y - obj.height;
+                            this.velocityY = 0;
+                            this.isGrounded = true;
+                            this.isJumping = false;
+                        } 
+                        
+                        // Tabrakan Horizontal & Atap --> MATI!
+                        else { 
+                             gameRunning = false; 
+                             showGameOverScreen(); 
+                             return; 
+                        }
+                    }
+                }
+                
+                if (this.x < 50) this.x = 50;
+            }
+        };
+
+        // --- OBJEK OBSTACLE & LEVEL GENERATOR ---
+        const obstacles = [];
+        class Obstacle {
+            constructor(x, y, width, height, type = 'block') {
+                this.x = x; this.y = y; this.width = width; this.height = height; this.type = type;
+            }
+            draw() {
+                if (this.type === 'pipe') {
+                    ctx.fillStyle = '#3CB371';
+                    ctx.fillRect(this.x, this.y - this.height, this.width, this.height);
+                    ctx.fillRect(this.x - 5, this.y - this.height - 10, this.width + 10, 10);
+                } else if (this.type === 'block') {
+                    ctx.fillStyle = '#CD5C5C'; 
+                    ctx.fillRect(this.x, this.y - this.height, this.width, this.height);
+                    ctx.strokeStyle = '#8B0000';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(this.x, this.y - this.height, this.width, this.height);
+                }
+            }
+        }
+        
+        function generateInitialLevel() {
+            obstacles.length = 0; 
+            currentScore = 0;
+            scoreCounter = 0;
+
+            player.x = PLAYER_START_X;
+            player.y = groundY;
+            player.velocityY = 0;
+            player.isGrounded = true;
+
+            obstacles.push(new Obstacle(400, groundY, 50, 60, 'pipe')); 
+            obstacles.push(new Obstacle(550, groundY - 100, 40, 40, 'block'));
+            obstacles.push(new Obstacle(750, groundY, 50, 90, 'pipe'));
+            obstacles.push(new Obstacle(950, groundY - 150, 150, 40, 'block'));
+        }
+
+        // --- FUNGSI GAME OVER ---
+        function showGameOverScreen() {
+            titleScreen.style.display = 'block';
+            canvas.style.display = 'none';
+            infoDisplay.style.display = 'none';
+            playerNameInput.style.display = 'none';
+
+            mainTitle.textContent = "GAME OVER!";
+            identityText.style.display = 'none'; // Sembunyikan identitas saat Game Over
+
+            subText.innerHTML = `Skor Akhir ${playerName}: <b>${currentScore}</b><br>Tekan MULAI PETUALANGAN untuk mencoba lagi!`;
+        }
+
+        // --- HANDLER INPUT KEYBOARD ---
+        const keys = {};
+
+        document.addEventListener('keydown', (e) => {
+            if (!gameRunning) return;
+            keys[e.code] = true;
+            if ((e.code === 'Space' || e.code === 'ArrowUp') && player.isGrounded) {
+                player.velocityY = -18; 
+                player.isJumping = true;
+                player.isGrounded = false;
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (!gameRunning) return;
+            keys[e.code] = false;
+        });
+
+        // --- FUNGSI DRAWING TAMBAHAN ---
+        function drawGround() {
+            ctx.fillStyle = '#CD5C5C'; 
+            ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+            ctx.strokeStyle = '#8B0000';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            let y_start = groundY;
+            while(y_start < canvas.height){
+                 ctx.moveTo(0, y_start);
+                 ctx.lineTo(canvas.width, y_start);
+                 y_start += 10; 
+            }
+            ctx.stroke();
+        }
+
+        // --- FUNGSI UTAMA GAME LOOP ---
+        function gameLoop() {
+            if (!gameRunning) return;
+
+            // 1. HAPUS LAYAR
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 2. ATUR SCROLL SPEED 
+            worldScrollSpeed = 0;
+            const PLAYER_SPEED = 5;
+
+            if (keys['ArrowLeft'] && player.x > 50) {
+                player.x -= PLAYER_SPEED;
+            } else if (keys['ArrowRight']) {
+                if (player.x < PLAYER_START_X) {
+                    player.x += PLAYER_SPEED;
+                } else {
+                    worldScrollSpeed = -PLAYER_SPEED; 
+                }
+            } 
+            
+            // 3. UPDATE SCORE
+            if(worldScrollSpeed < 0) {
+                 scoreCounter++;
+                 if(scoreCounter % 10 === 0) {
+                      currentScore++;
+                      infoDisplay.textContent = `Player: ${playerName} | SCORE: ${currentScore} | Kiri/Kanan: Gerak, Spasi/Atas: Lompat`;
+                 }
+            }
+
+            // 4. UPDATE BACKGROUND (PARALLAX)
+            backgroundElements.forEach(el => {
+                el.x += worldScrollSpeed * el.speed; 
+                if (el.x < -100) el.x = canvas.width + 100; 
+                el.draw();
+            });
+
+            // 5. DRAW GROUND
+            drawGround();
+
+            // 6. UPDATE DAN DRAW OBSTACLE (SCROLLING)
+            obstacles.forEach(obj => {
+                obj.x += worldScrollSpeed;
+                obj.draw();
+            });
+
+            // 7. GENERASI LEVEL
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                if (obstacles[i].x + obstacles[i].width < 0) {
+                    obstacles.splice(i, 1);
+                    let lastX = canvas.width + Math.random() * 200 + 100;
+                    
+                    if (Math.random() < 0.5) {
+                         let pipeHeight = Math.random() * 50 + 40;
+                         obstacles.push(new Obstacle(lastX, groundY, 50, pipeHeight, 'pipe'));
+                    } else {
+                        let blockWidth = Math.random() * 80 + 40;
+                        let blockHeight = Math.random() * 60 + 40;
+                         obstacles.push(new Obstacle(lastX, groundY - blockHeight, blockWidth, 40, 'block'));
+                    }
+                }
+            }
+            
+            // 8. UPDATE DAN GAMBAR PLAYER
+            player.update(obstacles);
+            player.draw();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- FUNGSI START GAME (PENGALIH STATE) ---
+        function startGame() {
+            const name = playerNameInput.value;
+            if (!name.trim()) {
+                alert("Masukkan nama Anda untuk memulai!");
+                return;
+            } 
+
+            // 1. Setup Data dan Reset Game
+            playerName = name;
+            generateInitialLevel();
+            gameRunning = true; 
+
+            // 2. Transisi Layar: Sembunyikan Title/Game Over, Tampilkan Canvas
+            titleScreen.style.display = 'none';
+            canvas.style.display = 'block';
+            infoDisplay.style.display = 'block';
+            
+            // 3. Pastikan input nama tersembunyi
+            playerNameInput.style.display = 'none';
+
+            // 4. Update Info
+            infoDisplay.textContent = `Player: ${playerName} | SCORE: ${currentScore} | Kiri/Kanan: Gerak, Spasi/Atas: Lompat`;
+
+            // 5. Mulai Game Loop
+            gameLoop();
+        }
+
+    </script>
+</body>
+</html>
